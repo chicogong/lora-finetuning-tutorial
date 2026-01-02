@@ -1,0 +1,87 @@
+# LoRA 微调训练配置文件
+
+# ============================================
+# 模型配置
+# ============================================
+model_name: "gpt2"  # 预训练模型名称或路径
+model_max_length: 512  # 最大序列长度
+use_flash_attention: false  # 是否使用 Flash Attention（需要支持的 GPU）
+
+# ============================================
+# LoRA 配置
+# ============================================
+lora_r: 8  # LoRA rank（秩）
+           # 推荐值：4-8（简单任务）, 16-32（复杂任务）
+
+lora_alpha: 32  # LoRA alpha（缩放参数）
+                # 通常设置为 lora_r 的 2-4 倍
+
+lora_dropout: 0.1  # Dropout 概率
+                   # 推荐值：0.05-0.1
+
+target_modules:  # 应用 LoRA 的模块
+  - "c_attn"     # GPT-2: c_attn, c_proj
+  # - "c_proj"   # LLaMA: q_proj, v_proj
+                 # BERT: query, value
+
+# ============================================
+# 训练参数
+# ============================================
+batch_size: 4  # 每个 GPU 的批次大小
+gradient_accumulation_steps: 4  # 梯度累积步数
+                                # 有效批次 = batch_size * gradient_accumulation_steps * num_gpus
+
+learning_rate: 3e-4  # 学习率
+                     # 推荐范围：1e-5 到 5e-4
+
+num_epochs: 3  # 训练轮数
+max_steps: -1  # 最大训练步数（-1 表示使用 num_epochs）
+
+warmup_steps: 100  # 学习率预热步数
+                   # 推荐：总步数的 5-10%
+
+# ============================================
+# 优化器配置
+# ============================================
+optimizer: "adamw_torch"  # 优化器类型
+                          # 可选：adamw_torch, adamw_hf, adafactor
+
+weight_decay: 0.01  # 权重衰减
+                    # 推荐值：0.01-0.1
+
+lr_scheduler_type: "cosine"  # 学习率调度器
+                             # 可选：linear, cosine, constant
+
+# ============================================
+# 数据配置
+# ============================================
+data_path: "data/processed/train.jsonl"  # 训练数据路径
+val_data_path: null  # 验证数据路径（null 表示自动分割）
+
+# ============================================
+# 输出与日志
+# ============================================
+output_dir: "./outputs/lora-gpt2"  # 输出目录
+
+logging_steps: 10  # 日志记录间隔
+save_steps: 500    # 模型保存间隔
+eval_steps: 500    # 评估间隔
+
+save_total_limit: 3  # 最多保留的检查点数量
+
+# ============================================
+# 其他配置
+# ============================================
+seed: 42  # 随机种子
+
+fp16: true  # 是否使用混合精度训练（需要支持的 GPU）
+bf16: false  # 是否使用 BF16（A100, H100 等）
+
+gradient_checkpointing: false  # 梯度检查点（节省显存，降低速度）
+
+# 量化配置
+use_8bit: false  # 是否使用 8-bit 量化
+use_4bit: false  # 是否使用 4-bit 量化（QLoRA）
+
+# 分布式训练
+local_rank: -1  # 本地进程 rank（自动设置）
