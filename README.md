@@ -1308,6 +1308,217 @@ python train_codegen.py
 
 ---
 
+### 案例 4: TTS 语音克隆 🎙️
+
+**任务**: 使用 LoRA 微调文本转语音模型，实现个性化语音克隆
+
+#### 🎯 技术亮点
+
+```
+✨ 仅需 1-5 分钟音频即可克隆声音
+⚡ 训练时间缩短 80%（1-2小时 vs 6-12小时）
+💾 显存占用降低 70%（6GB vs 16GB+）
+🌍 支持中文、英文、日文等多语言
+```
+
+#### 📊 主流方法对比
+
+| 方法 | 音频需求 | 训练时间 | 语言支持 | 推荐指数 |
+|------|---------|---------|---------|---------|
+| **GPT-SoVITS** | 1-5分钟 | 1-2小时 | 中英日韩粤 | ⭐⭐⭐⭐⭐ |
+| **LoRP-TTS** | 单句即可 | 30分钟 | 英文 | ⭐⭐⭐⭐ |
+| **VITS-LoRA** | 5-10分钟 | 2-3小时 | 多语言 | ⭐⭐⭐⭐ |
+| **VoxCPM** | 3-5分钟 | 1.5小时 | 中文 | ⭐⭐⭐⭐ |
+
+#### 📝 音频数据要求
+
+```
+✅ 格式: WAV/FLAC (推荐)
+✅ 采样率: 22050Hz / 44100Hz
+✅ 声道: 单声道
+✅ 每条时长: 3-15秒
+✅ 总时长: 1-5分钟 (至少20条)
+
+❌ 避免: 背景噪音、回声、多人对话
+```
+
+#### 🚀 快速开始 (GPT-SoVITS)
+
+```bash
+# 1. 安装
+git clone https://github.com/RVC-Boss/GPT-SoVITS.git
+cd GPT-SoVITS
+pip install -r requirements.txt
+
+# 2. 下载预训练模型
+python download_models.py
+
+# 3. 启动 WebUI
+python webui.py
+# 在浏览器打开: http://localhost:9874
+
+# 4. WebUI 训练流程:
+#    ① 上传音频 → ② 自动转写 → ③ 配置LoRA (r=16)
+#    ④ 开始训练 → ⑤ 测试合成
+```
+
+#### 🎯 LoRA 配置建议
+
+```yaml
+# TTS 推荐使用较大的 rank
+lora_r: 16              # 相比文本任务的 r=8，TTS需要更多参数
+lora_alpha: 32
+lora_dropout: 0.1
+target_modules:
+  - "attn.q_proj"
+  - "attn.v_proj"
+  - "attn.out_proj"
+  - "mlp.fc1"
+  - "mlp.fc2"
+
+training:
+  batch_size: 4
+  learning_rate: 5e-4   # TTS 可以使用稍高的学习率
+  num_epochs: 50
+```
+
+#### 📈 推理示例
+
+```python
+from GPT_SoVITS.inference import load_model, synthesize
+import soundfile as sf
+
+# 加载微调后的模型
+model = load_model(
+    base_model="pretrained_models/gpt-sovits-v2",
+    lora_path="outputs/tts_lora/final_model",
+)
+
+# 准备参考音频（克隆目标声音）
+reference_audio = "data/speaker1/sample.wav"
+reference_text = "你好，欢迎使用语音合成系统。"
+
+# 合成新语音
+text = "人工智能正在改变我们的生活，LoRA技术让模型微调变得更加高效。"
+audio = synthesize(
+    model=model,
+    text=text,
+    reference_audio=reference_audio,
+    reference_text=reference_text,
+    language="zh",
+    speed=1.0,
+    temperature=0.7,
+)
+
+# 保存
+sf.write("output.wav", audio, 22050)
+```
+
+#### 🎨 高级功能
+
+**多说话人切换:**
+```python
+# 为不同说话人训练独立的 LoRA
+speakers = ["speaker1", "speaker2", "speaker3"]
+
+# 推理时快速切换
+model.load_adapter("lora_speaker1")
+audio1 = synthesize(model, "这是说话人1的声音")
+
+model.load_adapter("lora_speaker2")
+audio2 = synthesize(model, "这是说话人2的声音")
+```
+
+**情感控制:**
+```python
+# 训练不同情感的 LoRA
+emotions = ["happy", "sad", "angry", "neutral"]
+
+# 混合使用
+model.load_adapter("lora_happy", weight=0.7)
+model.load_adapter("lora_sad", weight=0.3)
+audio = synthesize(model, "微微有些感伤但还是开心的语气")
+```
+
+#### 📊 质量评估
+
+```python
+from resemblyzer import VoiceEncoder
+
+# 评估说话人相似度
+encoder = VoiceEncoder()
+ref_embedding = encoder.embed_utterance("reference.wav")
+syn_embedding = encoder.embed_utterance("synthesized.wav")
+
+similarity = cosine_similarity(ref_embedding, syn_embedding)
+# > 0.85: 优秀  > 0.75: 良好
+
+# 评估音质 (MCD - Mel Cepstral Distortion)
+mcd = calculate_mcd("reference.wav", "synthesized.wav")
+# < 6.0: 优秀  < 8.0: 良好
+```
+
+#### 💡 最佳实践
+
+```
+✅ 使用高质量录音设备
+✅ 安静环境录制
+✅ 说话自然，避免刻意
+✅ 多样化的句子内容
+✅ 适当调整 temperature (0.6-0.9)
+
+训练时间参考 (RTX 3090):
+- 1分钟音频: ~40分钟
+- 3分钟音频: ~1小时
+- 5分钟音频: ~1.5小时
+```
+
+#### 🔬 技术原理
+
+**为什么 TTS 适合用 LoRA？**
+
+```
+传统 TTS 微调:
+┌─────────────────────────────┐
+│ 训练全部参数: 50M+          │
+│ 需要音频: 30-60分钟         │
+│ 训练时间: 6-12小时          │
+│ 显存: 16GB+                 │
+└─────────────────────────────┘
+
+LoRA TTS 微调:
+┌─────────────────────────────┐
+│ 训练参数: 500K (1%)         │ ← 仅训练说话人特征
+│ 需要音频: 1-5分钟           │ ← 大幅降低！
+│ 训练时间: 1-2小时           │ ← 快 5 倍！
+│ 显存: 6GB                   │ ← 节省 60%！
+└─────────────────────────────┘
+
+关键: LoRA 只需学习说话人的"个性化特征"，
+      而不是从头学习整个语音生成模型
+```
+
+#### 📚 相关资源
+
+**核心论文:**
+- [LoRP-TTS: Low-Rank Personalized TTS](https://arxiv.org/html/2502.07562v1) (2025) - 单句即可克隆
+- [TTS-Hub: Modular LoRAs for TTS](https://openreview.net/forum?id=43LvSiz6af) - 模块化LoRA控制
+- [Parameter-Efficient TTS](https://www.isca-archive.org/interspeech_2025/kwon25_interspeech.pdf) - 低资源TTS微调
+
+**开源项目:**
+- [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) ⭐ 30k+ | 中英日韩粤
+- [VITS-fast-fine-tuning](https://github.com/Plachtaa/VITS-fast-fine-tuning) ⭐ 4k+ | 多语言
+- [VoxCPM](https://github.com/OpenBMB/VoxCPM) ⭐ 1k+ | 中文专用
+- [Coqui TTS](https://github.com/coqui-ai/TTS) ⭐ 32k+ | 1100+语言
+
+**教程:**
+- [Unsloth TTS Fine-tuning](https://docs.unsloth.ai/basics/text-to-speech-tts-fine-tuning)
+- [GPT-SoVITS Tutorial](https://medium.com/axinc-ai/gpt-sovits-a-zero-shot-speech-synthesis-model-with-customizable-fine-tuning-e4c72cd75d87)
+
+**详细说明**: [📖 examples/tts_voice_cloning/README.md](./examples/tts_voice_cloning/)
+
+---
+
 ## ❓ 常见问题
 
 ### 💾 Q1: 显存不足怎么办？
